@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>家計簿アプリ</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', 'Hiragino Sans', sans-serif;
+      background: #f0f4f8;
+      color: #333;
+      min-height: 100vh;
+      font-size: 18px;
+    }
+
+    /* ========== ヘッダー ========== */
+    header {
+      background: #2c7be5;
+      color: white;
+      padding: 20px;
+      text-align: center;
+      font-size: 1.4rem;
+      font-weight: bold;
+      letter-spacing: 0.05em;
+    }
+
+    /* ========== 画面切替 ========== */
+    .screen { display: none; }
+    .screen.active { display: block; }
+
+    /* ========== ホーム画面 ========== */
+    .home-container {
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 24px 16px;
+    }
+
+    /* サマリー */
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 28px;
+    }
+
+    .card {
+      background: white;
+      border-radius: 14px;
+      padding: 16px 10px;
+      text-align: center;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.09);
+    }
+
+    .card .label {
+      font-size: 0.85rem;
+      color: #888;
+      margin-bottom: 6px;
+    }
+
+    .card .amount {
+      font-size: 1.35rem;
+      font-weight: bold;
+    }
+
+    .card.balance .amount { color: #2c7be5; }
+    .card.income  .amount { color: #2196f3; }
+    .card.expense .amount { color: #e53935; }
+
+    /* 大きなボタン2つ */
+    .type-buttons {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 32px;
+    }
+
+    .type-btn {
+      border: none;
+      border-radius: 20px;
+      padding: 40px 16px;
+      font-size: 1.6rem;
+      font-weight: bold;
+      color: white;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.18);
+      transition: transform 0.1s, box-shadow 0.1s;
+      letter-spacing: 0.05em;
+    }
+
+    .type-btn:active {
+      transform: scale(0.97);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    }
+
+    .type-btn .btn-icon {
+      font-size: 2.4rem;
+    }
+
+    .type-btn.expense {
+      background: linear-gradient(135deg, #e53935, #c62828);
+    }
+
+    .type-btn.income {
+      background: linear-gradient(135deg, #1e88e5, #1565c0);
+    }
+
+    /* フィルター */
+    .filter-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+
+    .filter-row select {
+      flex: 1;
+      min-width: 130px;
+      padding: 10px 12px;
+      border: 1px solid #ddd;
+      border-radius: 10px;
+      font-size: 1rem;
+      outline: none;
+      background: white;
+    }
+
+    /* 取引リスト */
+    .list-card {
+      background: white;
+      border-radius: 14px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.09);
+      overflow: hidden;
+    }
+
+    .list-header {
+      padding: 16px 20px 14px;
+      font-size: 1rem;
+      color: #555;
+      font-weight: bold;
+      border-bottom: 1px solid #f0f0f0;
+    }
+
+    .transaction-item {
+      display: flex;
+      align-items: center;
+      padding: 15px 20px;
+      border-bottom: 1px solid #f5f5f5;
+      gap: 14px;
+    }
+
+    .transaction-item:last-child { border-bottom: none; }
+
+    .tx-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.3rem;
+      flex-shrink: 0;
+    }
+
+    .tx-icon.income  { background: #e3f2fd; }
+    .tx-icon.expense { background: #fdecea; }
+
+    .tx-info { flex: 1; min-width: 0; }
+
+    .tx-name {
+      font-size: 1rem;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tx-meta {
+      font-size: 0.82rem;
+      color: #aaa;
+      margin-top: 3px;
+    }
+
+    .tx-amount {
+      font-size: 1.1rem;
+      font-weight: bold;
+      flex-shrink: 0;
+    }
+
+    .tx-amount.income  { color: #1e88e5; }
+    .tx-amount.expense { color: #e53935; }
+
+    .tx-delete {
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: #ccc;
+      font-size: 1.2rem;
+      padding: 6px;
+      transition: color 0.2s;
+      flex-shrink: 0;
+    }
+
+    .tx-delete:hover { color: #e53935; }
+
+    .empty {
+      text-align: center;
+      padding: 40px;
+      color: #bbb;
+      font-size: 1rem;
+    }
+
+    /* ========== 入力画面（共通） ========== */
+    .input-screen {
+      max-width: 500px;
+      margin: 0 auto;
+      padding: 32px 20px;
+      min-height: calc(100vh - 70px);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .screen-title {
+      font-size: 1.4rem;
+      font-weight: bold;
+      text-align: center;
+      margin-bottom: 32px;
+      padding: 14px 20px;
+      border-radius: 14px;
+      color: white;
+    }
+
+    .screen-title.expense { background: linear-gradient(135deg, #e53935, #c62828); }
+    .screen-title.income  { background: linear-gradient(135deg, #1e88e5, #1565c0); }
+
+    /* ========== 金額入力画面 ========== */
+    .amount-display {
+      text-align: center;
+      margin-bottom: 32px;
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .amount-display input {
+      width: 100%;
+      text-align: center;
+      font-size: 3rem;
+      font-weight: bold;
+      border: none;
+      border-bottom: 3px solid #ddd;
+      border-radius: 0;
+      padding: 10px 0;
+      background: transparent;
+      color: #333;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .amount-display input:focus { border-bottom-color: #2c7be5; }
+
+    .amount-display input::placeholder {
+      color: #ccc;
+    }
+
+    /* ========== 詳細入力画面 ========== */
+    .amount-badge {
+      text-align: center;
+      font-size: 2rem;
+      font-weight: bold;
+      margin-bottom: 28px;
+      color: #333;
+    }
+
+    .field-group {
+      margin-bottom: 18px;
+    }
+
+    .field-group label {
+      display: block;
+      font-size: 0.9rem;
+      color: #777;
+      margin-bottom: 6px;
+      font-weight: 500;
+    }
+
+    .field-group label .optional {
+      font-size: 0.78rem;
+      color: #bbb;
+      margin-left: 6px;
+    }
+
+    .field-group input,
+    .field-group select {
+      width: 100%;
+      padding: 13px 14px;
+      border: 1px solid #ddd;
+      border-radius: 10px;
+      font-size: 1.05rem;
+      outline: none;
+      transition: border-color 0.2s;
+      background: white;
+    }
+
+    .field-group input:focus,
+    .field-group select:focus { border-color: #2c7be5; }
+
+    /* ========== ボタン ========== */
+    .btn-next {
+      width: 100%;
+      padding: 18px;
+      font-size: 1.2rem;
+      font-weight: bold;
+      border: none;
+      border-radius: 14px;
+      color: white;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.1s;
+      margin-top: auto;
+    }
+
+    .btn-next:active { transform: scale(0.98); }
+
+    .btn-next.expense { background: linear-gradient(135deg, #e53935, #c62828); }
+    .btn-next.income  { background: linear-gradient(135deg, #1e88e5, #1565c0); }
+    .btn-next.save    { background: linear-gradient(135deg, #43a047, #2e7d32); }
+
+    .btn-back {
+      display: block;
+      width: 100%;
+      padding: 14px;
+      font-size: 1rem;
+      font-weight: bold;
+      border: 2px solid #ddd;
+      border-radius: 14px;
+      color: #888;
+      background: white;
+      cursor: pointer;
+      margin-top: 12px;
+      transition: background 0.2s;
+    }
+
+    .btn-back:hover { background: #f5f5f5; }
+  </style>
+</head>
+<body>
+
+<header>家計簿アプリ</header>
+
+<!-- ========== ホーム画面 ========== -->
+<div id="screen-home" class="screen active">
+  <div class="home-container">
+
+    <div class="summary">
+      <div class="card balance">
+        <div class="label">残高</div>
+        <div class="amount" id="balance">¥0</div>
+      </div>
+      <div class="card income">
+        <div class="label">収入合計</div>
+        <div class="amount" id="total-income">¥0</div>
+      </div>
+      <div class="card expense">
+        <div class="label">支出合計</div>
+        <div class="amount" id="total-expense">¥0</div>
+      </div>
+    </div>
+
+    <div class="type-buttons">
+      <button class="type-btn expense" onclick="startAdd('expense')">
+        <span class="btn-icon">💸</span>
+        支出
+      </button>
+      <button class="type-btn income" onclick="startAdd('income')">
+        <span class="btn-icon">💰</span>
+        収入
+      </button>
+    </div>
+
+    <div class="filter-row">
+      <select id="filter-type" onchange="renderList()">
+        <option value="all">すべて</option>
+        <option value="income">収入のみ</option>
+        <option value="expense">支出のみ</option>
+      </select>
+      <select id="filter-month" onchange="renderList()"></select>
+    </div>
+
+    <div class="list-card">
+      <div class="list-header">取引一覧</div>
+      <div id="transaction-list"></div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ========== 金額入力画面 ========== -->
+<div id="screen-amount" class="screen">
+  <div class="input-screen">
+    <div class="screen-title" id="amount-title"></div>
+    <div class="amount-display">
+      <input type="number" id="input-amount" placeholder="0" min="1" inputmode="decimal">
+    </div>
+    <button class="btn-next" id="btn-to-details" onclick="goToDetails()">次へ →</button>
+    <button class="btn-back" onclick="goHome()">← 戻る</button>
+  </div>
+</div>
+
+<!-- ========== 詳細入力画面 ========== -->
+<div id="screen-details" class="screen">
+  <div class="input-screen">
+    <div class="screen-title" id="details-title"></div>
+    <div class="amount-badge" id="amount-badge"></div>
+
+    <div class="field-group">
+      <label>内容 <span class="optional">（任意）</span></label>
+      <input type="text" id="input-name" placeholder="例：ランチ、給与…" maxlength="30">
+    </div>
+
+    <div class="field-group">
+      <label>カテゴリ <span class="optional">（任意）</span></label>
+      <select id="input-category">
+        <option value="">-- 選択しない --</option>
+        <option value="食費">🍜 食費</option>
+        <option value="交通費">🚃 交通費</option>
+        <option value="日用品">🧴 日用品</option>
+        <option value="娯楽">🎮 娯楽</option>
+        <option value="医療">💊 医療</option>
+        <option value="給与">💰 給与</option>
+        <option value="副収入">💳 副収入</option>
+        <option value="その他">📝 その他</option>
+      </select>
+    </div>
+
+    <div class="field-group">
+      <label>日付</label>
+      <input type="date" id="input-date">
+    </div>
+
+    <button class="btn-next save" onclick="saveTransaction()">保存する ✓</button>
+    <button class="btn-back" onclick="goBack()">← 金額に戻る</button>
+  </div>
+</div>
+
+<script>
+  const CATEGORY_ICONS = {
+    '食費': '🍜', '交通費': '🚃', '日用品': '🧴', '娯楽': '🎮',
+    '医療': '💊', '給与': '💰', '副収入': '💳', 'その他': '📝'
+  };
+
+  let transactions = JSON.parse(localStorage.getItem('kakeibo') || '[]');
+  let currentType = '';
+
+  // ========== 画面遷移 ==========
+
+  function showScreen(id) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+  }
+
+  function startAdd(type) {
+    currentType = type;
+    const label = type === 'expense' ? '支出を入力' : '収入を入力';
+    document.getElementById('amount-title').textContent = label;
+    document.getElementById('amount-title').className = 'screen-title ' + type;
+    document.getElementById('btn-to-details').className = 'btn-next ' + type;
+    document.getElementById('input-amount').value = '';
+    showScreen('screen-amount');
+    setTimeout(() => document.getElementById('input-amount').focus(), 100);
+  }
+
+  function goToDetails() {
+    const amount = parseInt(document.getElementById('input-amount').value);
+    if (!amount || amount <= 0) {
+      alert('金額を入力してください');
+      return;
+    }
+
+    const label = currentType === 'expense' ? '支出を追加' : '収入を追加';
+    document.getElementById('details-title').textContent = label;
+    document.getElementById('details-title').className = 'screen-title ' + currentType;
+    document.getElementById('amount-badge').textContent =
+      (currentType === 'income' ? '+' : '-') + '¥' + amount.toLocaleString();
+    document.getElementById('amount-badge').style.color = currentType === 'income' ? '#1e88e5' : '#e53935';
+
+    document.getElementById('input-name').value = '';
+    document.getElementById('input-category').value = '';
+    document.getElementById('input-date').value = new Date().toISOString().slice(0, 10);
+
+    showScreen('screen-details');
+  }
+
+  function goBack() {
+    showScreen('screen-amount');
+  }
+
+  function goHome() {
+    showScreen('screen-home');
+  }
+
+  // ========== データ操作 ==========
+
+  function saveTransaction() {
+    const amount   = parseInt(document.getElementById('input-amount').value);
+    const name     = document.getElementById('input-name').value.trim() || '（未入力）';
+    const category = document.getElementById('input-category').value || 'その他';
+    const date     = document.getElementById('input-date').value || new Date().toISOString().slice(0, 10);
+
+    transactions.unshift({ id: Date.now(), name, amount, type: currentType, category, date });
+    save();
+    renderAll();
+    goHome();
+  }
+
+  function deleteTransaction(id) {
+    transactions = transactions.filter(t => t.id !== id);
+    save();
+    renderAll();
+  }
+
+  function save() {
+    localStorage.setItem('kakeibo', JSON.stringify(transactions));
+  }
+
+  // ========== 表示 ==========
+
+  function fmt(n) {
+    return '¥' + Number(n).toLocaleString();
+  }
+
+  function escHtml(str) {
+    return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function buildMonthOptions() {
+    const sel = document.getElementById('filter-month');
+    const current = sel.value;
+    const months = [...new Set(transactions.map(t => t.date.slice(0, 7)))].sort().reverse();
+    sel.innerHTML = '<option value="all">全期間</option>' +
+      months.map(m => `<option value="${m}">${m.replace('-', '年')}月</option>`).join('');
+    if (months.includes(current)) sel.value = current;
+  }
+
+  function getFiltered() {
+    const ft = document.getElementById('filter-type').value;
+    const fm = document.getElementById('filter-month').value;
+    return transactions.filter(t =>
+      (ft === 'all' || t.type === ft) &&
+      (fm === 'all' || t.date.startsWith(fm))
+    );
+  }
+
+  function renderSummary() {
+    const income  = transactions.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+    const expense = transactions.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+    document.getElementById('total-income').textContent  = fmt(income);
+    document.getElementById('total-expense').textContent = fmt(expense);
+    document.getElementById('balance').textContent       = fmt(income - expense);
+  }
+
+  function renderList() {
+    const list = document.getElementById('transaction-list');
+    const filtered = getFiltered();
+
+    if (filtered.length === 0) {
+      list.innerHTML = '<div class="empty">取引がありません</div>';
+      return;
+    }
+
+    list.innerHTML = filtered.map(t => `
+      <div class="transaction-item">
+        <div class="tx-icon ${t.type}">${CATEGORY_ICONS[t.category] || '📝'}</div>
+        <div class="tx-info">
+          <div class="tx-name">${escHtml(t.name)}</div>
+          <div class="tx-meta">${t.date} &nbsp;·&nbsp; ${t.category}</div>
+        </div>
+        <div class="tx-amount ${t.type}">${t.type === 'income' ? '+' : '-'}${fmt(t.amount)}</div>
+        <button class="tx-delete" onclick="deleteTransaction(${t.id})" title="削除">✕</button>
+      </div>
+    `).join('');
+  }
+
+  function renderAll() {
+    buildMonthOptions();
+    renderSummary();
+    renderList();
+  }
+
+  renderAll();
+</script>
+</body>
+</html>
